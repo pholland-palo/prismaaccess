@@ -41,9 +41,15 @@ your TSG ID (`tsg_id:<your TSG ID>`). Supply these one of two ways:
 **Option A — environment variables (recommended, keeps secrets out of any
 file on disk):**
 
+`providers.tf` wires the provider's auth arguments to Terraform variables
+(`var.scm_client_id`, etc.), so Terraform's `TF_VAR_<name>` convention is
+what populates them — not the `scm` provider's own `SCM_CLIENT_ID`-style
+env vars, which only apply when a provider argument is left unset in the
+provider block.
+
 ```bash
-export SCM_CLIENT_ID="your-client-id"
-export SCM_CLIENT_SECRET="your-client-secret"
+export TF_VAR_scm_client_id="your-client-id"
+export TF_VAR_scm_client_secret="your-client-secret"
 export TF_VAR_scm_tsg_id="your-tsg-id"
 ```
 
