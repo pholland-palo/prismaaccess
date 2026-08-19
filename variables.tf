@@ -25,3 +25,27 @@ variable "scm_auth_url" {
   type        = string
   default     = "https://auth.apps.paloaltonetworks.com/auth/v1/oauth2/access_token"
 }
+
+variable "infra_as_range_start" {
+  description = "Start of the private BGP AS number range used internally by Prisma Access for its Auto-VPN mesh between nodes."
+  type        = number
+  default     = 65001
+}
+
+variable "infra_as_range_end" {
+  description = "End of the private BGP AS number range used internally by Prisma Access for its Auto-VPN mesh between nodes."
+  type        = number
+  default     = 65534
+}
+
+variable "infra_vpn_address_pool" {
+  description = "CIDR block(s) reserved for Prisma Access's internal infrastructure addressing. Must not overlap with any existing on-prem or cloud private address space."
+  type        = list(string)
+  default     = ["192.168.70.0/24"]
+}
+
+variable "infra_enable_mesh_between_hubs" {
+  description = "Whether Prisma Access hub nodes (remote networks, service connections) mesh directly with each other."
+  type        = bool
+  default     = true
+}

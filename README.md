@@ -7,11 +7,17 @@ provider. Prisma Access itself has no separate Terraform provider — all
 configuration (remote networks, mobile users, service connections, security
 policy, objects, etc.) goes through SCM.
 
-This initial commit only sets up **authentication and a connectivity check**
-(a read-only data source that lists your tenant's top-level folders). No
-Prisma Access objects are created yet. Once you've confirmed `terraform plan`
-authenticates successfully, we'll build out remote networks, mobile users,
-and/or service connections on top of this.
+So far this configures:
+
+- **Authentication + connectivity check** — a read-only data source that
+  lists your tenant's top-level folders, confirming auth works.
+- **Prisma Access Infrastructure Settings** (`infrastructure.tf`) — the
+  tenant-wide Auto-VPN settings (internal BGP AS range and address pool)
+  that Prisma Access uses to mesh its own nodes together. This is the
+  Terraform equivalent of SCM's *Workflows > Prisma Access > Settings >
+  Infrastructure Settings* page.
+
+Remote networks, mobile users, and service connections come next.
 
 ## Prerequisites
 
@@ -72,10 +78,21 @@ terraform apply
 ```
 
 On success, `terraform plan`/`apply` will show the `tenant_folders` output —
-a list of your tenant's default top-level folders (typically `Shared`,
-`Mobile Users`, `Remote Networks`, `Service Connections`, and similar). A
+a list of your tenant's default top-level folders (typically `Mobile Users`,
+`Remote Networks`, `Service Connections`, `Prisma Access`, and similar). A
 populated list confirms the service account authenticated correctly. An
 auth failure will surface as an error during `plan`, not as an empty list.
+
+`terraform apply` will also create/update the Prisma Access Infrastructure
+Settings singleton (`scm_auto_vpn_setting.infra`) with the AS range and
+address pool defined in `variables.tf`. **If your tenant already has
+infrastructure settings configured** (some tenants are provisioned with
+defaults), `apply` will fail with an "already exists" error — in that case,
+run this once before re-planning:
+
+```bash
+terraform import scm_auto_vpn_setting.infra singleton
+```
 
 ## Repository layout
 
@@ -85,13 +102,14 @@ auth failure will surface as an error during `plan`, not as an empty list.
 | `providers.tf` | `scm` provider configuration (reads auth from variables) |
 | `variables.tf` | Input variables, incl. service account credentials and TSG ID |
 | `foundation.tf` | Read-only auth/connectivity check |
-| `outputs.tf` | Outputs for the connectivity check |
+| `infrastructure.tf` | Prisma Access Infrastructure Settings (Auto-VPN AS range + address pool) |
+| `outputs.tf` | Outputs for the connectivity check and infrastructure settings |
 | `terraform.tfvars.example` | Template for local credential values |
 
 ## Next steps
 
-Once auth is verified, we can layer on the pieces of Prisma Access you
-actually need, for example:
+With infrastructure settings in place, we can layer on the rest of Prisma
+Access as needed:
 
 - **Remote Networks** — `scm_remote_network`, `scm_ike_gateway`,
   `scm_ipsec_tunnel`, and related IKE/IPSec crypto profile resources, to
