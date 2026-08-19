@@ -1,0 +1,7 @@
+# Copy this file to terraform.tfvars and fill in real values, or (safer)
+# supply these via environment variables instead — see README.md.
+# terraform.tfvars is git-ignored by default; never commit real secrets.
+
+scm_client_id     = "your-service-account-client-id"
+scm_client_secret = "your-service-account-client-secret"
+scm_tsg_id        = "1234567890"
