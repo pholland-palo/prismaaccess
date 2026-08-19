@@ -14,18 +14,39 @@ So far this configures:
 
 Remote networks, mobile users, and service connections come next.
 
-### Known gap: Infrastructure Settings (Infrastructure Subnet / Infrastructure BGP AS)
+### Infrastructure Settings (Infrastructure Subnet / Infrastructure BGP AS)
 
 SCM's *Workflows > Prisma Access > Settings > Infrastructure Settings* page
 (the tenant-wide **Infrastructure Subnet** and **Infrastructure BGP AS**
-values, default AS `65534`) is **not manageable via Terraform today**. The
-`paloaltonetworks/scm` provider has a resource for it in source
-(`scm_shared_infrastructure_setting`), but it's commented out and not
-registered in the compiled provider — confirmed by inspecting
+values, default AS `65534`) has **no working resource in the
+`paloaltonetworks/scm` Terraform provider** — it exists in the provider's
+source (`scm_shared_infrastructure_setting`) but is commented out and not
+registered in the compiled binary (confirmed by inspecting
 `internal/provider/deployment_services/resources.go` in the provider's
-GitHub repo. Set this manually in the SCM GUI for now; it's a one-time
-tenant setup value, so this isn't a big loss. Revisit this if a future
-provider release enables that resource.
+GitHub repo).
+
+The underlying REST API endpoint (`GET`/`PUT /shared-infrastructure-settings`)
+*does* exist and is fully documented in PANW's own OpenAPI spec
+(`PaloAltoNetworks/scm-go`), so `shared_infrastructure_settings.tf` manages
+it directly via that raw API instead of waiting on the provider. This is a
+deliberate stopgap, not a real Terraform resource:
+
+- It shells out to `scripts/shared_infrastructure_settings.py` via a
+  `null_resource` + `local-exec` provisioner — no native drift detection,
+  only "did `var.infra_bgp_as` / `var.infra_subnet` change since the last
+  apply" (via `triggers`).
+- The script itself is idempotent: it reads current settings first and only
+  issues a `PUT` if something actually differs, so re-running is always
+  safe.
+- Both variables default to `null`, which is a safe no-op — nothing is
+  read or changed until you set one. To manage this setting, set
+  `TF_VAR_infra_bgp_as` / `TF_VAR_infra_subnet` (or the equivalent in
+  `terraform.tfvars`) to your desired values.
+- Requires `python3` on the machine running `terraform apply` (stdlib only,
+  no extra packages needed).
+
+If you'd rather not touch this via a workaround, it's still fine to just
+set it manually in the GUI — it's a one-time tenant setup value either way.
 
 (An earlier version of this repo mistakenly used `scm_auto_vpn_setting` for
 this, which is actually a *different*, legitimate feature — Auto-VPN mesh
@@ -114,6 +135,8 @@ not revert anything on your tenant.
 | `providers.tf` | `scm` provider configuration (reads auth from variables) |
 | `variables.tf` | Input variables, incl. service account credentials and TSG ID |
 | `foundation.tf` | Read-only auth/connectivity check |
+| `shared_infrastructure_settings.tf` | Infrastructure Subnet / BGP AS via raw API (see above) |
+| `scripts/shared_infrastructure_settings.py` | The raw API GET/PUT wrapper it calls |
 | `outputs.tf` | Outputs for the connectivity check |
 | `terraform.tfvars.example` | Template for local credential values |
 

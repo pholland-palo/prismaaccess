@@ -25,3 +25,15 @@ variable "scm_auth_url" {
   type        = string
   default     = "https://auth.apps.paloaltonetworks.com/auth/v1/oauth2/access_token"
 }
+
+variable "infra_bgp_as" {
+  description = "Target value for Prisma Access's Infrastructure BGP AS (SCM GUI: Infrastructure Settings). Leave null to make no change - the current tenant value is left as-is."
+  type        = string
+  default     = null
+}
+
+variable "infra_subnet" {
+  description = "Target value for Prisma Access's Infrastructure Subnet (SCM GUI: Infrastructure Settings), e.g. \"192.168.255.0/24\". Leave null to make no change - the current tenant value is left as-is."
+  type        = string
+  default     = null
+}

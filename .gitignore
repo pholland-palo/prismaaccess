@@ -23,3 +23,7 @@ terraform.rc
 # Auth file if you use the auth_file provider option
 scm-auth.json
 secrets/
+
+# Python bytecode cache from scripts/
+__pycache__/
+*.pyc

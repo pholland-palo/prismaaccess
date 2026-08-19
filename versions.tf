@@ -9,5 +9,9 @@ terraform {
       # commit the generated .terraform.lock.hcl so future runs are
       # reproducible.
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.2"
+    }
   }
 }
