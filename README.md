@@ -11,13 +11,31 @@ So far this configures:
 
 - **Authentication + connectivity check** — a read-only data source that
   lists your tenant's top-level folders, confirming auth works.
-- **Prisma Access Infrastructure Settings** (`infrastructure.tf`) — the
-  tenant-wide Auto-VPN settings (internal BGP AS range and address pool)
-  that Prisma Access uses to mesh its own nodes together. This is the
-  Terraform equivalent of SCM's *Workflows > Prisma Access > Settings >
-  Infrastructure Settings* page.
 
 Remote networks, mobile users, and service connections come next.
+
+### Known gap: Infrastructure Settings (Infrastructure Subnet / Infrastructure BGP AS)
+
+SCM's *Workflows > Prisma Access > Settings > Infrastructure Settings* page
+(the tenant-wide **Infrastructure Subnet** and **Infrastructure BGP AS**
+values, default AS `65534`) is **not manageable via Terraform today**. The
+`paloaltonetworks/scm` provider has a resource for it in source
+(`scm_shared_infrastructure_setting`), but it's commented out and not
+registered in the compiled provider — confirmed by inspecting
+`internal/provider/deployment_services/resources.go` in the provider's
+GitHub repo. Set this manually in the SCM GUI for now; it's a one-time
+tenant setup value, so this isn't a big loss. Revisit this if a future
+provider release enables that resource.
+
+(An earlier version of this repo mistakenly used `scm_auto_vpn_setting` for
+this, which is actually a *different*, legitimate feature — Auto-VPN mesh
+settings between hub nodes — not Infrastructure Settings. That resource has
+been removed here since it wasn't what was intended. Note for the record:
+because it's a singleton, that resource's `Delete` doesn't call the API at
+all — it just drops the value from Terraform state. If you applied it
+earlier, its AS range (65001–65534) and address pool (192.168.70.0/24) are
+still live on your tenant's Auto-VPN settings and need to be reset manually
+in the GUI if you don't want them.)
 
 ## Prerequisites
 
@@ -83,16 +101,10 @@ a list of your tenant's default top-level folders (typically `Mobile Users`,
 populated list confirms the service account authenticated correctly. An
 auth failure will surface as an error during `plan`, not as an empty list.
 
-`terraform apply` will also create/update the Prisma Access Infrastructure
-Settings singleton (`scm_auto_vpn_setting.infra`) with the AS range and
-address pool defined in `variables.tf`. **If your tenant already has
-infrastructure settings configured** (some tenants are provisioned with
-defaults), `apply` will fail with an "already exists" error — in that case,
-run this once before re-planning:
-
-```bash
-terraform import scm_auto_vpn_setting.infra singleton
-```
+If you previously applied the `scm_auto_vpn_setting.infra` resource from an
+earlier version of this repo, this `apply` will show it being destroyed —
+that only removes it from Terraform's state (see the note above); it does
+not revert anything on your tenant.
 
 ## Repository layout
 
@@ -102,14 +114,13 @@ terraform import scm_auto_vpn_setting.infra singleton
 | `providers.tf` | `scm` provider configuration (reads auth from variables) |
 | `variables.tf` | Input variables, incl. service account credentials and TSG ID |
 | `foundation.tf` | Read-only auth/connectivity check |
-| `infrastructure.tf` | Prisma Access Infrastructure Settings (Auto-VPN AS range + address pool) |
-| `outputs.tf` | Outputs for the connectivity check and infrastructure settings |
+| `outputs.tf` | Outputs for the connectivity check |
 | `terraform.tfvars.example` | Template for local credential values |
 
 ## Next steps
 
-With infrastructure settings in place, we can layer on the rest of Prisma
-Access as needed:
+Once the Infrastructure Settings page is set manually and auth is verified,
+we can layer on the rest of Prisma Access as needed:
 
 - **Remote Networks** — `scm_remote_network`, `scm_ike_gateway`,
   `scm_ipsec_tunnel`, and related IKE/IPSec crypto profile resources, to
