@@ -14,8 +14,10 @@ provider's own client code (scm-go's client.go), not guessed.
 
 Idempotent: reads the current settings first and only issues a PUT if the
 requested values actually differ, so re-running is always safe. The PUT is
-a full-object replace, so every other field read back from GET is passed
-through unchanged alongside whatever this run is updating.
+a full-object replace, but GET and PUT don't reliably agree on shape for
+every field on this API, so only a known-safe allowlist of fields is
+passed through from GET rather than the whole response - see the comment
+in main() for which fields are excluded and why.
 
 Invoked by Terraform via a local-exec provisioner (see
 shared_infrastructure_settings.tf); all inputs arrive as environment
@@ -40,6 +42,14 @@ def env(name, default=""):
 def fail(message):
     sys.stderr.write(f"ERROR: {message}\n")
     sys.exit(1)
+
+
+def redact(obj):
+    """Copy of obj with api_key masked, for safe printing into apply logs."""
+    copy = dict(obj)
+    if copy.get("api_key"):
+        copy["api_key"] = "***redacted***"
+    return copy
 
 
 def http_json(method, url, headers, body=None):
@@ -99,13 +109,30 @@ def main():
 
     current = http_json("GET", base_url, api_headers)
     print("Current shared infrastructure settings:")
-    print(json.dumps(current, indent=2))
+    print(json.dumps(redact(current), indent=2))
 
-    # Drop nulls: GET returns unset optional fields as null, but the PUT
-    # schema rejects null for them (e.g. egress_ip_notification_url must be
-    # a string or absent) - omitting is the only valid way to leave unset.
-    desired = {k: v for k, v in current.items() if v is not None}
-    desired.pop("folder", None)  # read-only, must not be sent back
+    # GET and PUT don't reliably agree on shape for every field, so rather
+    # than round-tripping the whole GET response, only pass through fields
+    # we've confirmed are safe as plain scalars/arrays. Notably excluded:
+    # - "folder": read-only.
+    # - "egress_ip_notification_url": this tenant's GET returns it as a
+    #   nested PAN-OS-style object (e.g. {"msg": {"@status": ...}}) instead
+    #   of the plain string the write schema expects - echoing it back 400s.
+    # - "connector_application_blocks" / "connector_connector_blocks": GET
+    #   returns bare lists, but the documented write schema wants
+    #   {"member": [...]} objects with hyphenated key names - shape doesn't
+    #   match cleanly enough to round-trip safely, so left untouched.
+    passthrough_fields = (
+        "infra_bgp_as",
+        "infrastructure_subnet",
+        "infrastructure_subnet_ipv6",
+        "ipv6",
+        "loopback_ips",
+        "tunnel_monitor_ip_address",
+        "captive_portal_redirect_ip_address",
+        "api_key",
+    )
+    desired = {k: current[k] for k in passthrough_fields if current.get(k) is not None}
     changed = False
 
     if target_infra_bgp_as and current.get("infra_bgp_as") != target_infra_bgp_as:
@@ -124,7 +151,7 @@ def main():
         return
 
     print("Updating shared infrastructure settings to:")
-    print(json.dumps(desired, indent=2))
+    print(json.dumps(redact(desired), indent=2))
     updated = http_json(
         "PUT",
         base_url,
@@ -132,7 +159,7 @@ def main():
         body=desired,
     )
     print("Update succeeded:")
-    print(json.dumps(updated, indent=2))
+    print(json.dumps(redact(updated), indent=2))
 
 
 if __name__ == "__main__":
