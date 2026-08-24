@@ -101,7 +101,10 @@ def main():
     print("Current shared infrastructure settings:")
     print(json.dumps(current, indent=2))
 
-    desired = dict(current)
+    # Drop nulls: GET returns unset optional fields as null, but the PUT
+    # schema rejects null for them (e.g. egress_ip_notification_url must be
+    # a string or absent) - omitting is the only valid way to leave unset.
+    desired = {k: v for k, v in current.items() if v is not None}
     desired.pop("folder", None)  # read-only, must not be sent back
     changed = False
 
